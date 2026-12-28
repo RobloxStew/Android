@@ -2,10 +2,15 @@ package com.stewstudio.app.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -150,6 +155,7 @@ fun HomeScreen(
             .background(
                 MaterialTheme.colorScheme.background
             )
+            .safeDrawingPadding()
     ) {
 
         Column(
@@ -755,6 +761,9 @@ private fun StudioHomePage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(
+                rememberScrollState()
+            )
             .padding(
                 horizontal = 32.dp,
                 vertical = 28.dp
@@ -780,8 +789,9 @@ private fun StudioHomePage(
             modifier = Modifier.height(28.dp)
         )
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = onNewExperience
@@ -893,18 +903,20 @@ private fun ExperiencesPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(
+                rememberScrollState()
+            )
             .padding(
                 horizontal = 32.dp,
                 vertical = 28.dp
             )
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
+            Column {
                 Text(
                     text = "Experiences",
                     style = MaterialTheme.typography.headlineLarge,
@@ -1496,16 +1508,13 @@ private fun SettingsPage() {
         mutableStateOf(SettingsCategory.Studio)
     }
 
-    Row(
-        modifier = Modifier.fillMaxSize()
-    ) {
+    val sidebar: @Composable (Modifier) -> Unit = { modifier ->
         Column(
-            modifier = Modifier
-                .width(230.dp)
-                .fillMaxHeight()
+            modifier = modifier
                 .background(
                     MaterialTheme.colorScheme.surface
                 )
+                .verticalScroll(rememberScrollState())
                 .padding(12.dp)
         ) {
             Text(
@@ -1599,10 +1608,38 @@ private fun SettingsPage() {
                 }
             )
         }
+    }
 
+    val content: @Composable () -> Unit = {
         SettingsContent(
             category = selectedCategory
         )
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        if (maxWidth < 560.dp) {
+            Column {
+                sidebar(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp)
+                )
+                content()
+            }
+        } else {
+            Row {
+                sidebar(
+                    Modifier
+                        .width(230.dp)
+                        .fillMaxHeight()
+                )
+                content()
+            }
+        }
     }
 }
 
