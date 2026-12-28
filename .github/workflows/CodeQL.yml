@@ -25,6 +25,7 @@ jobs:
       matrix:
         language:
           - java-kotlin
+          - actions
 
     steps:
       - name: Checkout repository
@@ -36,15 +37,18 @@ jobs:
           languages: ${{ matrix.language }}
 
       - name: Set up JDK
+        if: matrix.language == 'java-kotlin'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
+        if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@v5
 
       - name: Build
+        if: matrix.language == 'java-kotlin'
         run: ./gradlew assembleDebug
 
       - name: Perform CodeQL Analysis
