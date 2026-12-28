@@ -29,7 +29,8 @@ import com.stewstudio.app.R
 
 @Composable
 fun LoginScreen(
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    errorMessage: String? = null
 ) {
     Column(
         modifier = Modifier
@@ -110,6 +111,17 @@ fun LoginScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 

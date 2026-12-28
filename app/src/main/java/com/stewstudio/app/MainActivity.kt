@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
                 val activeAccount by
                 accountManager.activeAccount.collectAsState()
 
+                val loginError by
+                authManager.loginError.collectAsState()
+
                 when (val current = state) {
 
                     AuthState.Loading -> {
@@ -94,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
                     AuthState.LoggedOut -> {
                         LoginScreen(
+                            errorMessage = loginError,
                             onLogin = {
                                 authManager.beginLogin { url ->
 

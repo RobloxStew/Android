@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
+import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import android.util.Base64
@@ -44,6 +45,12 @@ class RobloxAuthManager(
 
     val state: StateFlow<AuthState> =
         _state.asStateFlow()
+
+    private val _loginError =
+        MutableStateFlow<String?>(null)
+
+    val loginError: StateFlow<String?> =
+        _loginError.asStateFlow()
 
     suspend fun initialize() {
 
@@ -94,7 +101,11 @@ class RobloxAuthManager(
         openBrowser: (String) -> Unit
     ) {
 
+        _loginError.value = null
+
         if (!networkMonitor.isOnline()) {
+            _loginError.value =
+                "You're offline. Check your connection and try again."
             return
         }
 
@@ -175,6 +186,9 @@ class RobloxAuthManager(
                     returnedState != expectedState
                 ) {
 
+                    _loginError.value =
+                        "Sign-in expired. Please try again."
+
                     sessionStore.clear()
 
                     _state.value =
@@ -189,6 +203,9 @@ class RobloxAuthManager(
                     )
 
                 if (!error.isNullOrBlank()) {
+
+                    _loginError.value =
+                        "Roblox sign-in was cancelled or refused."
 
                     sessionStore.clear()
 
@@ -205,6 +222,9 @@ class RobloxAuthManager(
 
                 if (code.isNullOrBlank()) {
 
+                    _loginError.value =
+                        "Sign-in failed. Please try again."
+
                     sessionStore.clear()
 
                     _state.value =
@@ -219,6 +239,9 @@ class RobloxAuthManager(
                 if (
                     codeVerifier.isNullOrBlank()
                 ) {
+
+                    _loginError.value =
+                        "Sign-in failed. Please try again."
 
                     sessionStore.clear()
 
@@ -235,6 +258,13 @@ class RobloxAuthManager(
                     )
 
                 if (tokenResult.isFailure) {
+
+                    _loginError.value =
+                        if (tokenResult.exceptionOrNull() is IOException) {
+                            "Couldn't reach the sign-in server. Please try again later."
+                        } else {
+                            "Sign-in failed. Please try again."
+                        }
 
                     sessionStore.clear()
 
@@ -253,6 +283,9 @@ class RobloxAuthManager(
                     )
 
                 if (userResult.isFailure) {
+
+                    _loginError.value =
+                        "Couldn't load your Roblox profile. Please try again."
 
                     sessionStore.clear()
 
@@ -284,6 +317,9 @@ class RobloxAuthManager(
                     AuthState.LoggedIn(user)
 
             } catch (_: Exception) {
+
+                _loginError.value =
+                    "Sign-in failed. Please try again."
 
                 sessionStore.clear()
 
@@ -340,10 +376,15 @@ class RobloxAuthManager(
                                 ?: ""
 
                         if (!response.isSuccessful) {
+                            val message =
+                                "Token request failed: ${response.code} $responseBody"
+
                             return@withContext Result.failure(
-                                IllegalStateException(
-                                    "Token request failed: ${response.code} $responseBody"
-                                )
+                                if (response.code >= 500) {
+                                    IOException(message)
+                                } else {
+                                    IllegalStateException(message)
+                                }
                             )
                         }
 
@@ -722,6 +763,8 @@ class RobloxAuthManager(
     }
 
     fun logout() {
+        _loginError.value = null
+
         scope.launch {
             val account =
                 accountManager.activeAccount.value
