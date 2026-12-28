@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
+import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import android.util.Base64
@@ -33,8 +34,6 @@ class RobloxAuthManager(
 
     private var networkJob: Job? = null
 
-    private var accountBeforeOffline: Long? = null
-
     private val httpClient =
         OkHttpClient.Builder()
             .build()
@@ -46,6 +45,12 @@ class RobloxAuthManager(
 
     val state: StateFlow<AuthState> =
         _state.asStateFlow()
+
+    private val _loginError =
+        MutableStateFlow<String?>(null)
+
+    val loginError: StateFlow<String?> =
+        _loginError.asStateFlow()
 
     suspend fun initialize() {
 
@@ -96,7 +101,11 @@ class RobloxAuthManager(
         openBrowser: (String) -> Unit
     ) {
 
+        _loginError.value = null
+
         if (!networkMonitor.isOnline()) {
+            _loginError.value =
+                "You're offline. Check your connection and try again."
             return
         }
 
@@ -177,6 +186,9 @@ class RobloxAuthManager(
                     returnedState != expectedState
                 ) {
 
+                    _loginError.value =
+                        "Sign-in expired. Please try again."
+
                     sessionStore.clear()
 
                     _state.value =
@@ -191,6 +203,9 @@ class RobloxAuthManager(
                     )
 
                 if (!error.isNullOrBlank()) {
+
+                    _loginError.value =
+                        "Roblox sign-in was cancelled or refused."
 
                     sessionStore.clear()
 
@@ -207,6 +222,9 @@ class RobloxAuthManager(
 
                 if (code.isNullOrBlank()) {
 
+                    _loginError.value =
+                        "Sign-in failed. Please try again."
+
                     sessionStore.clear()
 
                     _state.value =
@@ -221,6 +239,9 @@ class RobloxAuthManager(
                 if (
                     codeVerifier.isNullOrBlank()
                 ) {
+
+                    _loginError.value =
+                        "Sign-in failed. Please try again."
 
                     sessionStore.clear()
 
@@ -237,6 +258,13 @@ class RobloxAuthManager(
                     )
 
                 if (tokenResult.isFailure) {
+
+                    _loginError.value =
+                        if (tokenResult.exceptionOrNull() is IOException) {
+                            "Couldn't reach the sign-in server. Please try again later."
+                        } else {
+                            "Sign-in failed. Please try again."
+                        }
 
                     sessionStore.clear()
 
@@ -256,6 +284,9 @@ class RobloxAuthManager(
 
                 if (userResult.isFailure) {
 
+                    _loginError.value =
+                        "Couldn't load your Roblox profile. Please try again."
+
                     sessionStore.clear()
 
                     _state.value =
@@ -267,15 +298,17 @@ class RobloxAuthManager(
                 val user =
                     userResult.getOrThrow()
 
-                accountManager.addAccount(
-                    user
-                )
-
+                // Tokens first: the token store ignores an active
+                // account it has no tokens for.
                 accountManager.saveTokens(
                     accountId = user.id,
                     accessToken = tokens.accessToken,
                     refreshToken = tokens.refreshToken,
                     expiresAt = tokens.expiresAt
+                )
+
+                accountManager.addAccount(
+                    user
                 )
 
                 sessionStore.clear()
@@ -284,6 +317,9 @@ class RobloxAuthManager(
                     AuthState.LoggedIn(user)
 
             } catch (_: Exception) {
+
+                _loginError.value =
+                    "Sign-in failed. Please try again."
 
                 sessionStore.clear()
 
@@ -340,10 +376,15 @@ class RobloxAuthManager(
                                 ?: ""
 
                         if (!response.isSuccessful) {
+                            val message =
+                                "Token request failed: ${response.code} $responseBody"
+
                             return@withContext Result.failure(
-                                IllegalStateException(
-                                    "Token request failed: ${response.code} $responseBody"
-                                )
+                                if (response.code >= 500) {
+                                    IOException(message)
+                                } else {
+                                    IllegalStateException(message)
+                                }
                             )
                         }
 
@@ -692,8 +733,6 @@ class RobloxAuthManager(
             user
         )
 
-        accountBeforeOffline = null
-
         _state.value =
             AuthState.LoggedIn(user)
     }
@@ -718,14 +757,14 @@ class RobloxAuthManager(
 
         if (account != null) {
 
-            accountBeforeOffline = null
-
             _state.value =
                 AuthState.LoggedIn(account)
         }
     }
 
     fun logout() {
+        _loginError.value = null
+
         scope.launch {
             val account =
                 accountManager.activeAccount.value
@@ -735,11 +774,21 @@ class RobloxAuthManager(
                     account.id
                 )
             }
-        }
 
-        accountBeforeOffline = null
-        _state.value =
-            AuthState.LoggedOut
+            val next =
+                accountManager.activeAccount.value
+
+            if (next == null) {
+                _state.value =
+                    AuthState.LoggedOut
+            } else if (
+                (_state.value as? AuthState.LoggedIn)?.user?.id !=
+                OfflineAccount.user.id
+            ) {
+                _state.value =
+                    AuthState.LoggedIn(next)
+            }
+        }
     }
 
     private fun startNetworkMonitoring() {
@@ -770,16 +819,6 @@ class RobloxAuthManager(
 
             if (
                 current is AuthState.LoggedIn &&
-                current.user.id !=
-                OfflineAccount.user.id
-            ) {
-
-                accountBeforeOffline =
-                    current.user.id
-            }
-
-            if (
-                current is AuthState.LoggedIn &&
                 current.user.id ==
                 OfflineAccount.user.id
             ) {
@@ -800,26 +839,13 @@ class RobloxAuthManager(
             OfflineAccount.user.id
         ) {
 
+            // load() restores the persisted active account.
             accountManager.load()
 
-            val previousId =
-                accountBeforeOffline
-
             val account =
-                if (previousId != null) {
-                    accountManager.accounts.value
-                        .firstOrNull {
-                            it.id == previousId
-                        }
-                } else {
-                    accountManager.activeAccount.value
-                }
+                accountManager.activeAccount.value
 
             if (account != null) {
-
-                accountManager.setActiveAccount(
-                    account.id
-                )
 
                 _state.value =
                     AuthState.LoggedIn(account)
@@ -829,8 +855,6 @@ class RobloxAuthManager(
                 _state.value =
                     AuthState.LoggedOut
             }
-
-            accountBeforeOffline = null
         }
     }
 

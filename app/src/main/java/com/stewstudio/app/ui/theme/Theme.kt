@@ -1,8 +1,10 @@
 package com.stewstudio.app.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 private val StewDarkColorScheme = darkColorScheme(
@@ -33,7 +35,12 @@ fun StewTheme(
 ) {
     MaterialTheme(
         colorScheme = StewDarkColorScheme,
-        typography = Typography,
-        content = content
-    )
+        typography = Typography
+    ) {
+        // Text outside a Surface would otherwise default to black.
+        CompositionLocalProvider(
+            LocalContentColor provides StewDarkColorScheme.onBackground,
+            content = content
+        )
+    }
 }

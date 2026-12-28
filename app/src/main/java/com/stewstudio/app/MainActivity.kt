@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -22,14 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import com.stewstudio.app.auth.AccountManager
-import com.stewstudio.app.auth.AndroidAccountStore
-import com.stewstudio.app.auth.AndroidTokenStore
 import com.stewstudio.app.auth.AuthState
-import com.stewstudio.app.auth.NetworkMonitor
-import com.stewstudio.app.auth.OAuthSessionStore
-import com.stewstudio.app.auth.RobloxAuthManager
-import com.stewstudio.app.cloud.RobloxExperienceClient
 import com.stewstudio.app.ui.home.HomeScreen
 import com.stewstudio.app.ui.login.LoginScreen
 import com.stewstudio.app.ui.theme.StewTheme
@@ -37,7 +30,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var authManager: RobloxAuthManager
+    private val session: SessionViewModel by viewModels()
 
     override fun onCreate(
         savedInstanceState: Bundle?
@@ -46,46 +39,18 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
-        val tokenStore =
-            AndroidTokenStore(
-                applicationContext
-            )
+        val accountManager = session.accountManager
+        val authManager = session.authManager
+        val experienceClient = session.experienceClient
 
-        val accountStore =
-            AndroidAccountStore(
-                applicationContext
-            )
-
-        val accountManager =
-            AccountManager(
-                accountStore = accountStore,
-                tokenStore = tokenStore
-            )
-
-        val networkMonitor =
-            NetworkMonitor(
-                applicationContext
-            )
-
-        val sessionStore =
-            OAuthSessionStore(
-                applicationContext
-            )
-
-        authManager =
-            RobloxAuthManager(
-                accountManager = accountManager,
-                networkMonitor = networkMonitor,
-                sessionStore = sessionStore
-            )
-
-        val experienceClient =
-            RobloxExperienceClient(
-                accountManager,
-                authManager
-            )
-
-        handleOAuthIntent(intent)
+        // Only a fresh launch carries a new callback. A recreated activity, or
+        // one reopened from Recents, still holds the old, already used one.
+        if (
+            savedInstanceState == null &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        ) {
+            handleOAuthIntent(intent)
+        }
 
         setContent {
             StewTheme {
@@ -99,9 +64,8 @@ class MainActivity : ComponentActivity() {
                 val activeAccount by
                 accountManager.activeAccount.collectAsState()
 
-                LaunchedEffect(authManager) {
-                    authManager.initialize()
-                }
+                val loginError by
+                authManager.loginError.collectAsState()
 
                 when (val current = state) {
 
@@ -133,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
                     AuthState.LoggedOut -> {
                         LoginScreen(
+                            errorMessage = loginError,
                             onLogin = {
                                 authManager.beginLogin { url ->
 
@@ -203,13 +168,7 @@ class MainActivity : ComponentActivity() {
             uri.host == "oauth" &&
             uri.path == "/callback"
         ) {
-            authManager.handleOAuthCallback(uri)
+            session.authManager.handleOAuthCallback(uri)
         }
-    }
-
-    override fun onDestroy() {
-        authManager.dispose()
-
-        super.onDestroy()
     }
 }
