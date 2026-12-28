@@ -294,9 +294,12 @@ private fun StudioTopBar(
     onSwitchAccount: () -> Unit,
     onLogout: () -> Unit
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxWidth()
     ) {
+        // Narrow screens have no room for the name beside the menus.
+        val showName = maxWidth >= 600.dp
+
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -359,7 +362,7 @@ private fun StudioTopBar(
                         Row(
                             modifier = Modifier.padding(
                                 horizontal = 10.dp,
-                                vertical = 6.dp
+                                vertical = if (showName) 6.dp else 10.dp
                             ),
                             verticalAlignment =
                                 Alignment.CenterVertically
@@ -369,36 +372,38 @@ private fun StudioTopBar(
                                 size = 28.dp
                             )
 
-                            Spacer(
-                                modifier = Modifier.width(8.dp)
-                            )
-
-                            Column {
-                                Text(
-                                    text = user.displayName,
-                                    style =
-                                        MaterialTheme.typography
-                                            .labelLarge,
-                                    fontWeight =
-                                        FontWeight.SemiBold
+                            if (showName) {
+                                Spacer(
+                                    modifier = Modifier.width(8.dp)
                                 )
 
-                                Text(
-                                    text = "@${user.name}",
-                                    style =
-                                        MaterialTheme.typography
-                                            .labelSmall,
-                                    color =
-                                        MaterialTheme.colorScheme
-                                            .onSurfaceVariant
+                                Column {
+                                    Text(
+                                        text = user.displayName,
+                                        style =
+                                            MaterialTheme.typography
+                                                .labelLarge,
+                                        fontWeight =
+                                            FontWeight.SemiBold
+                                    )
+
+                                    Text(
+                                        text = "@${user.name}",
+                                        style =
+                                            MaterialTheme.typography
+                                                .labelSmall,
+                                        color =
+                                            MaterialTheme.colorScheme
+                                                .onSurfaceVariant
+                                    )
+                                }
+
+                                Icon(
+                                    imageVector =
+                                        Icons.Default.ArrowDropDown,
+                                    contentDescription = null
                                 )
                             }
-
-                            Icon(
-                                imageVector =
-                                    Icons.Default.ArrowDropDown,
-                                contentDescription = null
-                            )
                         }
                     }
 
@@ -494,7 +499,10 @@ private fun StudioTopBar(
                                     contentDescription = null
                                 )
                             },
-                            onClick = onLogout
+                            onClick = {
+                                onProfileClick()
+                                onLogout()
+                            }
                         )
                     }
                 }
