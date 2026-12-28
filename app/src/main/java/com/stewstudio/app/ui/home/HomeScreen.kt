@@ -129,6 +129,7 @@ fun HomeScreen(
     LaunchedEffect(user.id) {
         loadingExperiences = true
         experienceError = null
+        experiences = emptyList()
 
         experienceClient
             .getExperiences()

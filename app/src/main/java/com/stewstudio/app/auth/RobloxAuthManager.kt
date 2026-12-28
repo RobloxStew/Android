@@ -33,8 +33,6 @@ class RobloxAuthManager(
 
     private var networkJob: Job? = null
 
-    private var accountBeforeOffline: Long? = null
-
     private val httpClient =
         OkHttpClient.Builder()
             .build()
@@ -267,15 +265,17 @@ class RobloxAuthManager(
                 val user =
                     userResult.getOrThrow()
 
-                accountManager.addAccount(
-                    user
-                )
-
+                // Tokens first: the token store ignores an active
+                // account it has no tokens for.
                 accountManager.saveTokens(
                     accountId = user.id,
                     accessToken = tokens.accessToken,
                     refreshToken = tokens.refreshToken,
                     expiresAt = tokens.expiresAt
+                )
+
+                accountManager.addAccount(
+                    user
                 )
 
                 sessionStore.clear()
@@ -692,8 +692,6 @@ class RobloxAuthManager(
             user
         )
 
-        accountBeforeOffline = null
-
         _state.value =
             AuthState.LoggedIn(user)
     }
@@ -718,8 +716,6 @@ class RobloxAuthManager(
 
         if (account != null) {
 
-            accountBeforeOffline = null
-
             _state.value =
                 AuthState.LoggedIn(account)
         }
@@ -735,11 +731,21 @@ class RobloxAuthManager(
                     account.id
                 )
             }
-        }
 
-        accountBeforeOffline = null
-        _state.value =
-            AuthState.LoggedOut
+            val next =
+                accountManager.activeAccount.value
+
+            if (next == null) {
+                _state.value =
+                    AuthState.LoggedOut
+            } else if (
+                (_state.value as? AuthState.LoggedIn)?.user?.id !=
+                OfflineAccount.user.id
+            ) {
+                _state.value =
+                    AuthState.LoggedIn(next)
+            }
+        }
     }
 
     private fun startNetworkMonitoring() {
@@ -770,16 +776,6 @@ class RobloxAuthManager(
 
             if (
                 current is AuthState.LoggedIn &&
-                current.user.id !=
-                OfflineAccount.user.id
-            ) {
-
-                accountBeforeOffline =
-                    current.user.id
-            }
-
-            if (
-                current is AuthState.LoggedIn &&
                 current.user.id ==
                 OfflineAccount.user.id
             ) {
@@ -800,26 +796,13 @@ class RobloxAuthManager(
             OfflineAccount.user.id
         ) {
 
+            // load() restores the persisted active account.
             accountManager.load()
 
-            val previousId =
-                accountBeforeOffline
-
             val account =
-                if (previousId != null) {
-                    accountManager.accounts.value
-                        .firstOrNull {
-                            it.id == previousId
-                        }
-                } else {
-                    accountManager.activeAccount.value
-                }
+                accountManager.activeAccount.value
 
             if (account != null) {
-
-                accountManager.setActiveAccount(
-                    account.id
-                )
 
                 _state.value =
                     AuthState.LoggedIn(account)
@@ -829,8 +812,6 @@ class RobloxAuthManager(
                 _state.value =
                     AuthState.LoggedOut
             }
-
-            accountBeforeOffline = null
         }
     }
 
